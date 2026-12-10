@@ -125,11 +125,18 @@
       if (event.type === 'pointerup' && canSelect && !completed.moved && completed.station) selectStation(completed.station);
     };
     svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
+    svg.addEventListener('wheel', event => {
+      if (!data) return; event.preventDefault();
+      const rect=svg.getBoundingClientRect(),px=(event.clientX-rect.left)*view.width/rect.width,py=(event.clientY-rect.top)*view.height/rect.height;
+      const z=clamp(view.z*Math.exp(-event.deltaY*.002),1,5);
+      view.x=px-(px-view.x)*z/view.z;view.y=py-(py-view.y)*z/view.z;view.z=z;setView(view,svgs);
+    },{passive:false});
   }
   function selectStation(name) {
     if (!byName.has(name)) return;
     selectedStation = name; get('centrality-station').value = name;
     drawCentralities();
+    window.refreshFigureControls?.();
   }
   function stationLabel(group, name, point, width) {
     const right = point[0] > width * .73;
@@ -292,6 +299,16 @@
         centreView.x=200-p[0]*3;centreView.y=180-p[1]*3;setView(centreView,centralitySvgs);
       });
       centralitySvgs.forEach(svg=>attachPan(svg,centreView,centralitySvgs,true));attachPan(fragmentSvg,fragmentView,[fragmentSvg],false);
+      const scrub=event=>{
+        if(event.pointerType==='touch'&&event.type!=='click')return;
+        const svg=get('network-chart').querySelector('svg'),matrix=svg?.getScreenCTM();if(!matrix)return;
+        const p=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse()),w=svg.viewBox.baseVal.width;
+        if(p.x<42||p.x>w-23)return;
+        const step=clamp(Math.round((p.x-42)/(w-65)*15),0,15);
+        if(Number(get('network-step').value)!==step){get('network-step').value=step;drawFragmentation();}
+      };
+      get('network-chart').addEventListener('pointermove',scrub);
+      get('network-chart').addEventListener('click',scrub);
       get('network-strategy').addEventListener('change',drawFragmentation);
       get('network-step').addEventListener('input',drawFragmentation);
       [['previous-network-step',-1],['next-network-step',1]].forEach(([id,change])=>get(id).addEventListener('click',()=>{

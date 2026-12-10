@@ -69,6 +69,7 @@
       context.textContent = `The median municipality is ${one(data.median_rate)}%. Counts are rounded, so small differences should be read cautiously.`;
     }
     readout.append(heading, list, context);
+    window.refreshFigureControls?.();
   }
 
   function pathOf(geometry) {
@@ -162,6 +163,15 @@
     }
   }));
   select.addEventListener('change', () => choose(select.value));
+  svg.addEventListener('wheel',event=>{
+    if(!camera)return;event.preventDefault();
+    const matrix=svg.getScreenCTM();if(!matrix)return;
+    const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
+    const rx=(point.x-camera.x)/camera.w,ry=(point.y-camera.y)/camera.h;
+    const next=Math.max(1,Math.min(12,zoom*Math.exp(-event.deltaY*.002)));
+    if(next===1){setZoom(1);return;}
+    zoom=next;camera.w=W/zoom;camera.h=H/zoom;camera.x=point.x-rx*camera.w;camera.y=point.y-ry*camera.h;applyCamera();
+  },{passive:false});
   measureSelect?.addEventListener('change', paintMap);
   svg.addEventListener('pointerdown', event => {
     if (zoom <= 1 || event.button !== 0) return;

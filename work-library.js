@@ -12,7 +12,11 @@
     const query = search.value.toLocaleLowerCase().trim();
     let visible = 0;
     for (const item of items) {
-      const match = (active === 'all' || item.dataset.category === active) && item.textContent.toLocaleLowerCase().includes(query);
+      const haystack = item.textContent.toLocaleLowerCase();
+      const shortMethods = ['r','shap','gis','sql','abm'];
+      const textMatch = query.split(/\s+/).every(term => shortMethods.includes(term)
+        ? new RegExp('\\b'+term+'\\b','i').test(haystack) : haystack.includes(term));
+      const match = (active === 'all' || item.dataset.category === active) && textMatch;
       item.hidden = !match;
       if (match) visible++;
     }

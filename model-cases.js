@@ -60,39 +60,110 @@
   }
 
   async function sugar(){
-    const d=await data('sugarscape-taxation');let tax=.1,metric='gini';
+    const d=await data('sugarscape-taxation');let tax=.1,metric='gini',tickIndex=null,charts;
+    const picker=$('sugar-rate');
+    picker.innerHTML=d.tax_rates.map(t=>`<option value="${t}"${t===tax?' selected':''}>${percent(t)}</option>`).join('');
     $('sugar-metric').value=metric;
-    const picker=$('sugar-rate');picker.innerHTML=d.tax_rates.map(t=>`<option value="${t}"${t===tax?' selected':''}>${percent(t)} tax per tick</option>`).join('');
+    const summaryFor=t=>d.summary.find(r=>r.tax===t);
+    function select(rate,index=tickIndex){
+      tax=rate;tickIndex=index;picker.value=String(rate);
+      const label=metric==='gini'?'Gini coefficient':'Top 10% sugar share',current=summaryFor(tax),base=summaryFor(0);
+      $('sugar-mean').textContent=fmt(current[metric].mean);
+      $('sugar-mean-caption').textContent=`${label} at ${percent(tax)} tax`;
+      $('sugar-sd').textContent=fmt(current[metric].sd_run_means,4);
+      $('sugar-readout-note').textContent=`The no-tax mean is ${fmt(base[metric].mean)}. Summary window: ticks 200–1000.`;
+      $('sugar-selected-label').textContent=`${percent(tax)} tax selected`;
+      $('sugar-selected-lorenz').textContent=`${percent(tax)} tax`;
+      for(const chart of [charts.average,charts.time,charts.lorenz]){
+        chart.s.querySelectorAll('[data-tax]').forEach(n=>{
+          const active=Number(n.dataset.tax)===tax,reference=Number(n.dataset.tax)===0;
+          n.classList.toggle('is-selected',active);
+          if(n.tagName==='circle'){n.setAttribute('r',active?7:4);n.setAttribute('fill',active?color.copper:color.teal);}
+          else{n.setAttribute('stroke',active?color.teal:reference?'#748b82':'#9aada2');n.setAttribute('opacity',active||reference?1:.85);n.setAttribute('stroke-width',active?3.5:reference?2:1.5);}
+          if(active)n.parentNode.append(n);
+        });
+      }
+      const series=d.series.find(r=>r.tax===tax);
+      if(tickIndex!==null){
+        const i=Math.min(tickIndex,series.ticks.length-1),t=series.ticks[i],value=series[metric][i];
+        charts.cursor.setAttribute('x1',charts.time.x(t));charts.cursor.setAttribute('x2',charts.time.x(t));charts.cursor.style.display='';
+        charts.dot.setAttribute('cx',charts.time.x(t));charts.dot.setAttribute('cy',charts.time.y(value));charts.dot.style.display='';
+        charts.time.s.append(charts.cursor,charts.dot);
+        $('sugar-time-reading').textContent=`${percent(tax)} tax · tick ${t} · ${label.toLowerCase()} ${fmt(value)}`;
+      }else{$('sugar-time-reading').textContent=`${percent(tax)} tax selected · mean over 20 runs at each tick`;
+        charts.cursor.style.display='none';charts.dot.style.display='none';}
+      window.refreshFigureControls?.();
+      charts.average.s.append(charts.averageHit);
+      charts.time.s.append(charts.timeHit);
+      charts.lorenz.s.append(charts.lorenzHit);
+    }
     function draw(){
-      const label=metric==='gini'?'Mean Gini coefficient':'Mean top 10% sugar share',max=metric==='gini'?.55:.4;
+      const label=metric==='gini'?'Gini coefficient':'Top 10% sugar share',max=metric==='gini'?.55:.4;
       const ticks=metric==='gini'?[0,.1,.2,.3,.4,.5]:[0,.1,.2,.3,.4];
-      const a=plot('sugar-average',660,340,'Reported S3 inequality by tax rate',35,max,[0,5,10,15,20,25,30,35],ticks,'Tax rate per tick (%)',label);
+      const a=plot('sugar-average',660,340,'S3 inequality by tax rate',35,max,[0,5,10,15,20,25,30,35],ticks,'Tax rate per tick (%)','Mean '+label.toLowerCase());
       path(a.s,d.summary.map(r=>[r.tax*100,r[metric].mean]),a.x,a.y,color.teal);
-      d.summary.forEach(r=>{const v=r[metric],xp=a.x(r.tax*100),yp=a.y(v.mean),selected=r.tax===tax;
+      d.summary.forEach(r=>{
+        const v=r[metric],xp=a.x(r.tax*100),yp=a.y(v.mean);
         line(a.s,xp,a.y(v.mean-v.sd_run_means),xp,a.y(v.mean+v.sd_run_means),{stroke:color.teal,'stroke-width':1.5});
         [-1,1].forEach(k=>line(a.s,xp-4,a.y(v.mean+k*v.sd_run_means),xp+4,a.y(v.mean+k*v.sd_run_means),{stroke:color.teal}));
-        const mark=node('circle',{cx:xp,cy:yp,r:selected?7:4,fill:selected?color.copper:color.teal,stroke:'#fffefa','stroke-width':2});mark.append(node('title',{},`${percent(r.tax)} tax: ${fmt(v.mean)}, SD of run means ${fmt(v.sd_run_means,4)}`));a.s.append(mark);
+        const mark=node('circle',{cx:xp,cy:yp,r:4,fill:color.teal,stroke:'#fffefa','stroke-width':2,'data-tax':r.tax});a.s.append(mark);
       });
-      const current=d.summary.find(r=>r.tax===tax),base=d.summary[0];
-      $('sugar-mean').textContent=fmt(current[metric].mean);
-      $('sugar-mean-caption').textContent=`${label.replace('Mean ','')} at ${percent(tax)} tax`;
-      $('sugar-sd').textContent=fmt(current[metric].sd_run_means,4);
-      $('sugar-readout-note').textContent=`The no-tax mean is ${fmt(base[metric].mean)}. These are simulated sugar holdings, not measured household wealth.`;
-      const b=plot('sugar-time',560,335,`S3 ${label} over time at ${percent(tax)} tax`,1000,max,[0,200,400,600,800,1000],ticks,'Simulation tick (not a real time unit)',label);
-      const selected=d.series.find(r=>r.tax===tax);
-      path(b.s,d.series[0].ticks.map((t,i)=>[t,d.series[0][metric][i]]),b.x,b.y,color.grey,{'stroke-width':2});
-      path(b.s,selected.ticks.map((t,i)=>[t,selected[metric][i]]),b.x,b.y,color.teal);
+      // One stable hit layer prevents redraws from interrupting hover or touch.
+      const ahit=node('g');
+      d.summary.forEach(r=>{
+        const target=node('circle',{cx:a.x(r.tax*100),cy:a.y(r[metric].mean),r:15,fill:'transparent',cursor:'pointer'});
+        target.append(node('title',{},`${percent(r.tax)} tax: ${fmt(r[metric].mean)}`));
+        target.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch')select(r.tax);});
+        target.addEventListener('click',()=>select(r.tax));ahit.append(target);
+      });
+      a.s.append(ahit);
+      const b=plot('sugar-time',1000,380,'S3 inequality trajectories for all eight tax rates',1000,max,[0,200,400,600,800,1000],ticks,'Simulation tick (not a real time unit)',label);
+      d.series.forEach(r=>path(b.s,r.ticks.map((t,i)=>[t,r[metric][i]]),b.x,b.y,color.grey,{'data-tax':r.tax,class:'sugar-trace'}));
       line(b.s,b.x(200),b.y(0),b.x(200),b.y(max),{stroke:color.copper,'stroke-width':1,'stroke-dasharray':'4 4'});
       text(b.s,b.x(200)+8,31,'Summary begins',{'font-size':11});
-      const c=plot('sugar-lorenz',560,335,`S3 Lorenz curve at ${percent(tax)} tax`,100,100,[0,20,40,60,80,100],[0,20,40,60,80,100],'Cumulative population (%)','Cumulative sugar (%)');
+      const cursor=node('line',{y1:b.y(max),y2:b.y(0),stroke:'#8c9c94','stroke-dasharray':'3 4','pointer-events':'none'});
+      const dot=node('circle',{r:5,fill:color.teal,stroke:'white','stroke-width':2,'pointer-events':'none'});
+      b.s.append(cursor,dot);
+      const hit=node('rect',{x:b.x(0),y:b.y(max),width:b.x(1000)-b.x(0),height:b.y(0)-b.y(max),fill:'transparent',cursor:'crosshair'});
+      function hover(e){
+        if(e.pointerType==='touch'&&e.type!=='click')return;
+        const matrix=b.s.getScreenCTM();if(!matrix)return;
+        const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());
+        const requested=Math.max(0,Math.min(1000,(point.x-b.x(0))/(b.x(1000)-b.x(0))*1000));
+        const ts=d.series[0].ticks;let i=0;for(let j=1;j<ts.length;j++)if(Math.abs(ts[j]-requested)<Math.abs(ts[i]-requested))i=j;
+        let nearest=null,distance=Infinity;
+        for(const r of d.series){const gap=Math.abs(b.y(r[metric][i])-point.y);if(gap<distance){nearest=r;distance=gap;}}
+        // Only select a trajectory near the pointer, not whichever line is least far away.
+        if(distance*Math.abs(matrix.d)<22)select(nearest.tax,i);
+      }
+      hit.addEventListener('pointermove',hover);hit.addEventListener('click',hover);b.s.append(hit);
+      const c=plot('sugar-lorenz',760,335,'S3 Lorenz curves by tax rate',100,100,[0,20,40,60,80,100],[0,20,40,60,80,100],'Cumulative population (%)','Cumulative sugar (%)');
       line(c.s,c.x(0),c.y(0),c.x(100),c.y(100),{stroke:color.grey,'stroke-dasharray':'5 4'});
-      [d.lorenz[0],d.lorenz.find(r=>r.tax===tax)].forEach((r,i)=>path(c.s,r.population_percent.map((v,j)=>[v,r.wealth_percent[j]]),c.x,c.y,i?color.teal:color.grey));
-      $('sugar-selected-label').textContent=`${percent(tax)} tax`;
-      $('sugar-selected-lorenz').textContent=`${percent(tax)} tax`;
-      $('sugar-data-table').innerHTML=table(['Tax per tick','Mean Gini','SD of run means','Mean top 10% share','SD of run means'],d.summary.map(r=>[percent(r.tax),fmt(r.gini.mean,4),fmt(r.gini.sd_run_means,4),fmt(r.top10.mean,4),fmt(r.top10.sd_run_means,4)]));
+      d.lorenz.forEach(r=>path(c.s,r.population_percent.map((v,j)=>[v,r.wealth_percent[j]]),c.x,c.y,color.grey,{'data-tax':r.tax,class:'sugar-trace'}));
+      const chit=node('rect',{x:c.x(0),y:c.y(100),width:c.x(100)-c.x(0),height:c.y(0)-c.y(100),fill:'transparent',cursor:'crosshair'});
+      function pickLorenz(e){
+        if(e.pointerType==='touch'&&e.type!=='click')return;
+        const matrix=c.s.getScreenCTM();if(!matrix)return;
+        const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());
+        const population=(p.x-c.x(0))/(c.x(100)-c.x(0))*100;
+        if(population<2||population>98)return;
+        let nearest=null,distance=Infinity;
+        for(const r of d.lorenz){let j=r.population_percent.findIndex(v=>v>=population);j=Math.max(1,j);
+          const fraction=(population-r.population_percent[j-1])/(r.population_percent[j]-r.population_percent[j-1]);
+          const val=r.wealth_percent[j-1]+fraction*(r.wealth_percent[j]-r.wealth_percent[j-1]);
+          const gap=Math.abs(c.y(val)-p.y);if(gap<distance){nearest=r;distance=gap;}}
+        if(distance*Math.abs(matrix.d)<18)select(nearest.tax);
+      }
+      chit.addEventListener('pointermove',pickLorenz);chit.addEventListener('click',pickLorenz);c.s.append(chit);
+      charts={average:a,time:b,lorenz:c,cursor,dot,averageHit:ahit,timeHit:hit,lorenzHit:chit};
+      select(tax);
+      // Put hit targets above highlighted paths; cursor and dot never intercept events.
+      a.s.append(ahit);b.s.append(hit);
     }
-    picker.addEventListener('change',e=>{tax=Number(e.target.value);draw();});
-    $('sugar-metric').addEventListener('change',e=>{metric=e.target.value;draw();});draw();onResize(draw);
+    picker.addEventListener('change',()=>select(Number(picker.value)));
+    $('sugar-metric').addEventListener('change',e=>{metric=e.target.value;draw();});
+    $('sugar-data-table').innerHTML=table(['Tax per tick','Mean Gini','SD of run means','Mean top 10% share','SD of run means'],d.summary.map(r=>[percent(r.tax),fmt(r.gini.mean,4),fmt(r.gini.sd_run_means,4),fmt(r.top10.mean,4),fmt(r.top10.sd_run_means,4)]));
+    draw();onResize(draw);
   }
 
   async function backwash(){

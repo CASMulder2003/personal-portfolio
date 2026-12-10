@@ -67,6 +67,7 @@
   function reset() {
     view = { x: (extent[0] + extent[2]) / 2, y: (extent[1] + extent[3]) / 2, k: 1 };
     if (page === 'lighting') document.getElementById('lighting-area').value = 'all';
+    window.refreshFigureControls?.();
     drawSoon();
   }
   function zoom(factor, anchor = [width / 2, height / 2]) {
@@ -136,6 +137,7 @@
   }
   function pickSite(index) {
     selected=index;document.getElementById('heritage-site').value=String(index);
+    window.refreshFigureControls?.();
     const site=data.sites[index];document.getElementById('heritage-sites').checked=true;
     document.getElementById('heritage-detail').textContent=`${site.name}. ${categoryNames[site.type]||'Heritage destination'}. The surrounding points are environmental cues, not a generated walking route.`;
   }
@@ -166,8 +168,7 @@
     if(handled)e.preventDefault();
   });
   controls.forEach(b=>b.addEventListener('click',()=>{if(!ready)return;const a=b.dataset.mapAction;if(a==='reset')reset();else zoom(a==='in'?1.5:1/1.5);}));
-  // Deliberately leave wheel events to page/browser scrolling. Explicit map
-  // controls and touch gestures avoid surprising scroll capture in a case study.
+  canvas.addEventListener('wheel',event=>{if(!ready)return;event.preventDefault();zoom(Math.exp(-event.deltaY*.002),local(event));},{passive:false});
   new ResizeObserver(resize).observe(canvas.parentElement);
 
   async function load(){
