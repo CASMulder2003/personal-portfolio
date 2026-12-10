@@ -45,3 +45,9 @@ select[hidden]{display:none!important}
 @media(max-width:720px){[data-page="moments"] .ba-narrative{grid-template-columns:1fr;gap:24px;padding-top:32px;padding-bottom:32px}[data-page="moments"] .ba-story-heading h2{font-size:29px}[data-page="moments"] .ba-story-sections h3{font-size:25px}}
 
 [data-page="moments"] #section-1,[data-page="moments"] #evidence-heading,[data-page="moments"] #section-3{scroll-margin-top:calc(var(--header-height,84px) + 60px)}
+
+/* Chicago: thematic research sections, with distinct field-site evidence. */
+.chicago-case .chicago-intro-context{max-width:800px;margin-top:18px}
+.chicago-case .note-section>div{min-width:0}
+.chicago-case .note-section p+p{margin-top:16px}
+.chicago-case .chicago-site h2{color:var(--teal)}
