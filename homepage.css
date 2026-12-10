@@ -109,3 +109,10 @@ body[data-page=home] .site-header a:focus-visible{outline-color:#efc798}
  body[data-page=home] .site-header .language-switch{grid-column:2;grid-row:1;padding:0;border:0;justify-content:flex-end}
  .home-language-note{max-width:190px}
 }
+
+/* The full research title sits above the introduction and map. */
+.rail-research-heading{margin-bottom:34px}
+.rail-research-heading .home-kicker{margin-bottom:15px;color:#68604e}
+body[data-page=home] .rail-research-heading h2{font-size:clamp(33px,3.5vw,47px);line-height:1.14;max-width:1050px;margin:0;letter-spacing:-.025em}
+.rail-research-heading h2 a:hover{color:inherit}
+@media(max-width:760px){.rail-research-heading{margin-bottom:25px}.rail-research-heading .home-kicker{font-size:12px}}

@@ -1,0 +1,11 @@
+/* Give the dissertation's full title the width it needs. */
+body[data-page=lelylijn] .case-title-row{grid-template-columns:1fr;gap:26px;align-items:start}
+body[data-page=lelylijn] .case-title-row h1{max-width:1100px;font-size:clamp(34px,3.9vw,54px);line-height:1.12;letter-spacing:-.03em}
+body[data-page=lelylijn] .case-deck{max-width:none;font-size:22px;margin-top:18px}
+body[data-page=lelylijn] .case-opening{display:grid;grid-template-columns:1fr 1fr;gap:40px;font-size:16px;line-height:1.75}
+body[data-page=lelylijn] .case-opening p{margin:0}
+body[data-page=lelylijn] .method-section>div>p{margin-top:20px;line-height:1.75;font-size:16px}
+@media(max-width:760px){
+ body[data-page=lelylijn] .case-opening{grid-template-columns:1fr;gap:16px}
+ body[data-page=lelylijn] .case-deck{font-size:20px}
+}
