@@ -9,3 +9,12 @@ body[data-page=lelylijn] .method-section>div>p{margin-top:20px;line-height:1.75;
  body[data-page=lelylijn] .case-opening{grid-template-columns:1fr;gap:16px}
  body[data-page=lelylijn] .case-deck{font-size:20px}
 }
+
+/* Keep the map's navigation beside the journey-time control. */
+body[data-page=lelylijn] .map-view-controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px 20px}
+body[data-page=lelylijn] #station-select{min-width:145px;max-width:100%;font-size:14px}
+body[data-page=lelylijn] .area-prompt{margin:12px 0;line-height:1.6;color:var(--muted)}
+@media(max-width:760px){
+ body[data-page=lelylijn] .map-view-controls{display:grid;gap:10px}
+ body[data-page=lelylijn] #station-select{font-size:16px}
+}
