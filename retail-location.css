@@ -53,7 +53,7 @@
 .retail-page .retail-map-caption{margin-top:15px;font-size:13px;line-height:1.65;max-width:100ch;color:#4a5e55}
 .retail-map-caption strong{font-weight:600;color:#253a46}
 .retail-page .project-section p.retail-map-source{font-size:11px;color:#596b62;margin-top:8px}
-.retail-page #retail-map-heading,.retail-page #retail-demand-heading{scroll-margin-top:52px}
+.retail-page #retail-map-heading,.retail-page #retail-demand-heading{scroll-margin-top:calc(var(--header-height,84px) + 60px)}
 .retail-page .retail-explorer .explorer-control{min-width:0}
 .retail-page .retail-takeaway p{font-size:14px}
 .retail-page .retail-explorer .subtle{font-size:12px}

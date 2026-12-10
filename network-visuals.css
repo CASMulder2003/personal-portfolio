@@ -70,3 +70,80 @@
 @media(max-width:1050px){.centrality-panel-heading{padding:19px 16px 4px;min-height:150px}.centrality-panel-heading h3{font-size:22px}.centrality-scale,.station-measure{padding-left:16px;padding-right:16px}.station-selection{grid-template-columns:230px auto}.station-selection .subtle{grid-column:1/-1;max-width:none;justify-self:start}.fragmentation-chart-panel{padding:20px 18px}.rank-correlations{gap:10px}.rank-correlations>div{padding-left:12px}.ranking-shifts{gap:24px;grid-template-columns:1fr 1.25fr}}
 @media(max-width:760px){.centrality-toolbar{align-items:flex-start;flex-wrap:wrap;padding:18px}.measure-family{width:100%}.measure-family button{flex:1;font-size:12px;padding:10px}.station-selection{padding:18px;grid-template-columns:minmax(0,1fr) auto;gap:13px}.station-selection>button{font-size:12px;white-space:normal;max-width:95px}.centrality-maps{grid-template-columns:1fr}.centrality-panel+.centrality-panel{border-left:0;border-top:1px solid #c4d1c6}.centrality-panel-heading{min-height:0;padding:22px 22px 0}.centrality-panel-heading h3{font-size:27px;margin-bottom:8px}.centrality-panel-heading p:not(.eyebrow){font-size:13px}.centrality-panel svg{max-height:370px}.centrality-scale{padding:0 22px 18px;min-height:0}.station-measure{padding:16px 22px;min-height:0}.station-measure .selected-name{font-size:14px}.station-measure .raw-value{font-size:29px}.centrality-caption{padding:18px}.ranking-shifts{grid-template-columns:1fr;padding:23px 20px;gap:22px}.rank-correlations{gap:15px}.rank-correlations>div{padding-left:12px}.rank-correlations b{font-size:30px}.rank-correlations span{font-size:11px}.fragmentation-stage{grid-template-columns:1fr}.fragmentation-map-panel{border-right:0;border-bottom:1px solid #d4dfd6;padding:18px 16px}.fragmentation-chart-panel{padding:22px 18px}.fragmentation-step{grid-template-columns:1fr;gap:24px;padding:22px 20px}.fragmentation-readout{border-top:1px solid #cad6cc;padding-top:21px}.fragmentation-map-top{font-size:11px}.fragmentation-legend{font-size:10px!important}.network-study .explorer-header h3{font-size:26px}}
 @media(prefers-reduced-motion:reduce){.network-study *{scroll-behavior:auto}}
+
+/* Interaction refinements: stable maps, direct comparisons and readable values. */
+.network-study #centrality-heading,.network-study #network-heading{scroll-margin-top:calc(var(--header-height,84px) + 60px)}
+.network-study .station-selection{grid-template-columns:minmax(230px,1fr) 1fr auto;align-items:center;padding:20px 24px;gap:22px}
+.station-search-box{position:relative;max-width:340px;min-width:0}
+.station-search-box label{font-size:13px;font-weight:600;margin-bottom:6px}
+.station-search-box input{width:100%;height:44px;padding:9px 12px;border:1px solid #9aafa0;background:#fff;border-radius:0;color:#253a46;font-size:15px}
+.station-results{position:absolute;z-index:5;top:100%;left:0;right:0;background:#fff;border:1px solid #9aafa0;box-shadow:0 6px 15px #253a461c}
+.station-results[hidden]{display:none}
+.station-option{font-size:14px;padding:11px 12px;line-height:1.5;cursor:pointer;border-bottom:1px solid #e1e7e1}
+.station-option:hover,.station-option[aria-selected=true]{background:#e2eee4;color:#164b42}
+.network-study .station-no-results{font-size:13px;padding:12px}
+.current-station{display:grid;gap:3px;min-width:0}
+.current-station span{font-size:12px;color:#51655c}
+.current-station strong{font-size:16px;line-height:1.4;font-weight:600}
+.network-study .station-selection>button,.network-study .map-navigation-buttons button{min-height:44px;min-width:44px}
+.centrality-mobile-tabs{display:none}
+.network-study .centrality-panel-heading{min-height:169px;padding:21px 20px 9px}
+.network-study .centrality-panel-heading h3{font-size:25px;margin-bottom:10px}
+.network-study .centrality-panel-heading p:not(.eyebrow){font-size:14px;line-height:1.55;color:#425b50}
+.network-study .centrality-scale{min-height:0;padding:5px 20px 16px}
+.network-study .measure-scale-row{font-size:11px}
+.network-study .station-measure{height:120px;min-height:120px;padding:17px 20px}
+.network-study .station-measure .raw-value{font-family:var(--sans);font-size:27px;font-weight:500;letter-spacing:-.7px}
+.network-study .station-measure .raw-unit{font-size:12px;color:#4a5e54}
+.network-study .station-measure .rank-value{font-size:12px;color:#40584b}
+.centrality-leaders{padding:15px 20px 20px;display:flex;flex-direction:column;align-items:flex-start;gap:0;border-top:1px solid #d4dfd6}
+.leaders-label{font-size:11px;text-transform:uppercase;letter-spacing:.7px;color:#52675a;margin-bottom:6px}
+.station-shortcut{font-size:13px;line-height:1.5;text-align:left;background:none;border:0;color:#205d51;padding:7px 0;text-decoration:underline;text-underline-offset:3px;min-height:34px}
+.station-shortcut:hover{color:#8e4a2d}
+.network-study .centrality-caption p{font-size:13px;color:#40594d}
+.network-interpretation{display:grid;grid-template-columns:.75fr 1.4fr;gap:35px;padding:24px;border-top:1px solid #c7d5ca;background:#e6ece5}
+.network-interpretation h3{font-size:27px}
+.network-study .network-interpretation p{font-size:15px;line-height:1.75;color:#344d41}
+.network-study .fragmentation-stage{grid-template-columns:1.12fr 1fr}
+.network-study .fragmentation-map-panel{display:flex;flex-direction:column;justify-content:center}
+.network-study .fragmentation-map-top{font-size:13px;margin-bottom:10px}
+.network-study .fragmentation-chart-panel{padding:24px;justify-content:flex-start}
+.network-study .fragmentation-chart-panel h4{font-size:15px;margin-bottom:13px}
+.strategy-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:15px}
+.strategy-controls button{display:inline-flex;align-items:center;gap:7px;padding:8px 10px;min-height:44px;flex:1;background:#f8faf5;border:1px solid #aebfb2;color:#253a46;font-size:12px}
+.strategy-controls button[aria-pressed=true]{border-color:var(--strategy-color);box-shadow:inset 0 -3px var(--strategy-color);background:#fff}
+.strategy-controls strong{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:600}
+.strategy-swatch{display:block;width:13px;height:3px;background:var(--strategy-color);flex:none}
+.network-study #network-chart svg{width:100%;display:block;touch-action:pan-y;cursor:crosshair}
+.network-study #network-chart svg:focus-visible{outline:2px solid #a75b36;outline-offset:3px}
+.network-study .removal-point{cursor:pointer}
+.network-study .network-chart-text{font-size:12px}
+.network-study .fragmentation-chart-panel .chart-legend{font-size:12px;color:#4a5e54}
+.network-study .fragmentation-chart-panel .step-control{margin-top:20px;padding-top:17px}
+.network-study .fragmentation-chart-panel .step-control label{font-size:14px}
+.network-study .fragmentation-chart-panel .step-control input{margin-block:10px 0;min-height:32px}
+.network-study .fragmentation-chart-panel .step-control p{font-size:12px!important;color:#4a5e54;line-height:1.6}
+.network-study .fragmentation-step{grid-template-columns:1fr 1.1fr;gap:32px;padding:23px 26px}
+.removal-event h4{margin:0 0 7px;font:600 17px/1.45 var(--sans)}
+.network-study .removal-event p{font-size:14px;color:#42594e;line-height:1.65}
+.network-study .fragmentation-counts span{font-size:12px}
+.removal-sequence{border-top:1px solid #c8d6ca;padding:0 26px}
+.removal-sequence summary{padding:17px 0;cursor:pointer;font-size:14px;font-weight:600}
+.removal-sequence ol{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 30px;padding:0 0 22px 24px;margin:0}
+.removal-sequence li{font-size:12px;color:#53675d;padding-left:1px}
+.removal-sequence button{width:100%;text-align:left;border:1px solid #b8c9bc;background:#f8faf5;color:#2c4c3b;padding:9px 10px;min-height:40px;font-size:13px}
+.removal-sequence button[aria-pressed=true]{border-color:#a75b36;background:#f2e7db;color:#743a20;font-weight:700}
+.removal-sequence button.already-removed{background:#e5ebe3}
+@media(max-width:1050px){.network-study .centrality-panel-heading{padding-inline:16px;min-height:200px}.network-study .centrality-panel-heading h3{font-size:23px}.network-study .centrality-panel-heading p:not(.eyebrow){font-size:13px}.network-study .station-selection{grid-template-columns:1.2fr 1fr auto;gap:16px}.network-study .fragmentation-chart-panel{padding:21px 18px}.strategy-controls{gap:5px}.strategy-controls button{padding-inline:7px;font-size:11px}.strategy-swatch{width:9px}}
+@media(max-width:760px){
+ .network-study .station-selection{grid-template-columns:1fr auto;padding:18px;gap:16px}.station-search-box{grid-column:1/-1;max-width:none}
+ .network-study .station-selection>button{max-width:none;white-space:nowrap;font-size:13px}.current-station strong{font-size:15px}
+ .centrality-mobile-tabs{display:flex;padding:0 18px 17px;gap:5px}.centrality-mobile-tabs button{flex:1;min-width:0;min-height:44px;padding:8px 6px;font-size:12px;background:#fff;border:1px solid #aebfb2;color:#253a46}.centrality-mobile-tabs button[aria-pressed=true]{background:#253a46;color:#fff;border-color:#253a46}
+ .network-study .centrality-panel{display:none}.network-study .centrality-panel.is-current{display:block;border:0}
+ .network-study .centrality-panel-heading{min-height:0;padding:22px 20px 5px}.network-study .centrality-panel-heading h3{font-size:27px}.network-study .centrality-panel-heading p:not(.eyebrow){font-size:14px}
+ .network-study .station-measure{min-height:0}.centrality-leaders{padding:14px 20px 18px;flex-direction:row;flex-wrap:wrap;gap:2px 15px}.leaders-label{width:100%;margin-bottom:0}.station-shortcut{min-height:44px}
+ .network-interpretation{grid-template-columns:1fr;padding:22px 20px;gap:14px}.network-study .network-interpretation p{font-size:14px}
+ .network-study .fragmentation-stage{grid-template-columns:1fr}.network-study .fragmentation-step{grid-template-columns:1fr;padding:22px 20px;gap:22px}
+ .strategy-controls button{font-size:11px;padding:8px 4px;display:flex;flex-direction:column;justify-content:center;gap:4px;min-height:62px}.strategy-controls strong{font-size:17px;margin:0}.strategy-swatch{display:none}
+ .removal-sequence{padding-inline:20px}.removal-sequence ol{grid-template-columns:1fr;gap:7px;padding-bottom:20px}.removal-sequence button{min-height:44px}
+}

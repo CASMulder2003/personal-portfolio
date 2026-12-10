@@ -32,3 +32,16 @@ select[hidden]{display:none!important}
 .stats-map-tools .figure-control-field{max-width:100%}
 @media(max-width:680px){.shap-reading{grid-template-columns:1fr;gap:16px}.shap-feature{padding:10px}.figure-choices button{min-height:44px}.model-controls>.figure-control-field{width:100%}.sugar-secondary{margin-top:24px}.sugar-secondary.model-pair>.model-figure+.model-figure{max-width:100%}}
 @media(prefers-reduced-motion:reduce){.sugar-trace{transition:none}}
+
+/* BA dissertation: a continuous argument, with short thematic sections. */
+[data-page="moments"] .ba-narrative{display:grid;grid-template-columns:.8fr 1.35fr;gap:12%;padding-top:48px;padding-bottom:48px;border-bottom:1px solid var(--line)}
+[data-page="moments"] .ba-story-heading h2{font-size:32px;line-height:1.2}
+[data-page="moments"] .ba-story-sections{min-width:0}
+[data-page="moments"] .ba-story-sections>section+section{margin-top:30px;padding-top:26px;border-top:1px solid var(--line)}
+[data-page="moments"] .ba-story-sections h3{font-size:25px;line-height:1.3;margin:0 0 14px}
+[data-page="moments"] .ba-story-sections p{font-size:1rem;line-height:1.75}
+[data-page="moments"] .ba-story-sections p+p{margin-top:14px}
+[data-page="moments"] .ba-conclusion{border-top:2px solid #76968a!important}
+@media(max-width:720px){[data-page="moments"] .ba-narrative{grid-template-columns:1fr;gap:24px;padding-top:32px;padding-bottom:32px}[data-page="moments"] .ba-story-heading h2{font-size:29px}[data-page="moments"] .ba-story-sections h3{font-size:25px}}
+
+[data-page="moments"] #section-1,[data-page="moments"] #evidence-heading,[data-page="moments"] #section-3{scroll-margin-top:calc(var(--header-height,84px) + 60px)}

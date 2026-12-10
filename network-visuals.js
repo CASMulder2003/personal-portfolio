@@ -29,23 +29,13 @@
     weighted: ['weighted_degree', 'weighted_betweenness', 'weighted_closeness'],
   };
   const headings = {
-    degree: ['Direct connections', 'How many neighbours does a station have?'],
-    betweenness: ['Shortest-path bridges', 'How often do shortest paths pass through?'],
-    closeness: ['Network proximity', 'How few connections separate it from the rest?'],
-    weighted_degree: ['Incident passenger flow', 'How much edge flow meets at a station?'],
-    weighted_betweenness: ['Stronger-flow paths', 'Which stations bridge paths using inverse-flow costs?'],
-    weighted_closeness: ['Physical proximity', 'How short are distances through the network?'],
+    degree: ['Direct connections', 'Counts the stations directly connected to this one, highlighting interchanges with several onward routes.'],
+    betweenness: ['Bridging the network', 'Highlights stations that many routes pass through when taking the fewest stops between other stations.'],
+    closeness: ['Reaching other stations', 'Ranks stations by how few links are needed, on average, to reach the rest of the network.'],
+    weighted_degree: ['Flow on connected links', 'Adds the recorded morning-peak passenger flows on every rail link connected to a station.'],
+    weighted_betweenness: ['Routes through busy links', 'Gives busier links a lower route cost, then identifies the stations that these routes most often pass through.'],
+    weighted_closeness: ['Distance to other stations', 'Uses rail distance to rank stations, so a long outer-London link counts more than a short central one.'],
   };
-  const shortUnits = {
-    degree: 'connections / 400', betweenness: 'normalised shortest-path share',
-    closeness: 'inverse mean distance in connections', weighted_degree: 'sum of incident edge flows',
-    weighted_betweenness: 'normalised shortest-path share', weighted_closeness: 'inverse metres',
-  };
-  function formatValue(value, key) {
-    if (key === 'weighted_degree') return integer.format(value);
-    if (key === 'weighted_closeness') return value.toExponential(3);
-    return value.toFixed(4);
-  }
   function positions(width, height, pad) {
     const xs = data.nodes.map(n => n.x), ys = data.nodes.map(n => n.y);
     const minX = Math.min(...xs), minY = Math.min(...ys);
@@ -97,96 +87,166 @@
     }
     setView(view, svgs);
   }
+  function closestStation(svg, event, sticky = false) {
+    const matrix = svg.getScreenCTM();
+    if (!matrix) return null;
+    const pointer = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+    const pixels = Math.hypot(matrix.a, matrix.b);
+    let winner = null, best = 15;
+    const distance = name => {
+      const p = centrePositions.get(name);
+      return Math.hypot(p[0] * centreView.z + centreView.x - pointer.x, p[1] * centreView.z + centreView.y - pointer.y) * pixels;
+    };
+    data.nodes.forEach(node => {const d = distance(node.id); if (d < best) {best = d; winner = node.id;}});
+    if (sticky && winner && distance(selectedStation) < best + 1.5) return selectedStation;
+    return winner;
+  }
   function attachPan(svg, view, svgs, canSelect) {
     let drag = null;
     svg.addEventListener('pointerdown', event => {
       if (event.button !== 0 || event.isPrimary === false) return;
-      const rect = svg.getBoundingClientRect();
-      drag = {id: event.pointerId, x: event.clientX, y: event.clientY, tx: view.x, ty: view.y,
-        sx: view.width / rect.width, sy: view.height / rect.height, moved: false,
-        station: event.target.closest('[data-station]')?.dataset.station};
+      const matrix = svg.getScreenCTM(); if (!matrix) return;
+      drag = {id:event.pointerId, x:event.clientX, y:event.clientY, tx:view.x, ty:view.y,
+        sx:1 / Math.hypot(matrix.a,matrix.b), sy:1 / Math.hypot(matrix.c,matrix.d), moved:false};
       svg.setPointerCapture(event.pointerId);
       event.preventDefault();
     });
     svg.addEventListener('pointermove', event => {
-      if (!drag || event.pointerId !== drag.id) return;
-      const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
-      if (Math.hypot(dx, dy) > 4) drag.moved = true;
+      if (!drag) {
+        if (canSelect && event.pointerType !== 'touch') {
+          const station = closestStation(svg,event,true);
+          if (station) selectStation(station);
+        }
+        return;
+      }
+      if (event.pointerId !== drag.id) return;
+      const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
+      if (Math.hypot(dx,dy)>4) drag.moved=true;
       if (!drag.moved) return;
       svg.classList.add('is-panning');
-      view.x = drag.tx + dx * drag.sx; view.y = drag.ty + dy * drag.sy;
-      setView(view, svgs);
+      view.x=drag.tx+dx*drag.sx; view.y=drag.ty+dy*drag.sy; setView(view,svgs);
     });
-    const end = event => {
-      if (!drag || event.pointerId !== drag.id) return;
-      const completed = drag; drag = null;
-      svg.classList.remove('is-panning');
+    const end=event=>{
+      if (!drag || event.pointerId!==drag.id) return;
+      const moved=drag.moved; drag=null; svg.classList.remove('is-panning');
       if (svg.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId);
-      if (event.type === 'pointerup' && canSelect && !completed.moved && completed.station) selectStation(completed.station);
+      if (event.type==='pointerup' && canSelect && !moved) {
+        const station=closestStation(svg,event); if(station)selectStation(station);
+      }
     };
-    svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
+    svg.addEventListener('pointerup',end); svg.addEventListener('pointercancel',end);
+    svg.addEventListener('lostpointercapture',()=>{drag=null;svg.classList.remove('is-panning');});
     svg.addEventListener('wheel', event => {
       if (!data) return; event.preventDefault();
-      const rect=svg.getBoundingClientRect(),px=(event.clientX-rect.left)*view.width/rect.width,py=(event.clientY-rect.top)*view.height/rect.height;
-      const z=clamp(view.z*Math.exp(-event.deltaY*.002),1,5);
-      view.x=px-(px-view.x)*z/view.z;view.y=py-(py-view.y)*z/view.z;view.z=z;setView(view,svgs);
+      const matrix=svg.getScreenCTM(); if(!matrix)return;
+      const p=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
+      const delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?svg.clientHeight:1);
+      const z=clamp(view.z*Math.exp(-delta*.002),1,5);
+      view.x=p.x-(p.x-view.x)*z/view.z;view.y=p.y-(p.y-view.y)*z/view.z;view.z=z;setView(view,svgs);
     },{passive:false});
   }
-  function selectStation(name) {
+  function focusStation() {
+    const p=centrePositions.get(selectedStation);centreView.z=Math.max(centreView.z,3);
+    centreView.x=200-p[0]*centreView.z;centreView.y=180-p[1]*centreView.z;setView(centreView,centralitySvgs);
+  }
+  function selectStation(name, focus = false) {
     if (!byName.has(name)) return;
-    selectedStation = name; get('centrality-station').value = name;
-    drawCentralities();
-    window.refreshFigureControls?.();
+    if (name!==selectedStation) {selectedStation=name; updateStationReadouts();}
+    if(focus)focusStation();
   }
   function stationLabel(group, name, point, width) {
-    const right = point[0] > width * .73;
-    group.append(svgNode('text', {x: point[0], y: point[1], class: 'map-selected-label',
-      'data-x': point[0], 'data-y': point[1], 'data-dx': right ? -11 : 11,
-      'text-anchor': right ? 'end' : 'start'}, name));
+    const right=point[0]>width*.73;
+    group.append(svgNode('text',{x:point[0],y:point[1],class:'map-selected-label',
+      'data-x':point[0],'data-y':point[1],'data-dx':right?-11:11,'text-anchor':right?'end':'start'},name));
+  }
+  function reading(node,key) {
+    const value=node.measures[key];
+    switch(key) {
+      case 'degree':return [String(node.connections),'direct connections'];
+      case 'betweenness':return [(value*100).toFixed(1)+'%','of shortest routes pass through'];
+      case 'closeness':return [(1/value).toFixed(1),'links to other stations, on average'];
+      case 'weighted_degree':return [integer.format(value),'total flow on connected links'];
+      case 'weighted_betweenness':return [(value*100).toFixed(1)+'%','of routes favouring busy links'];
+      case 'weighted_closeness':return [(1/value/1000).toFixed(1)+' km','to other stations, on average'];
+    }
+  }
+  function updateStationReadouts() {
+    const selected=byName.get(selectedStation);
+    get('inspected-station').textContent=selectedStation;
+    families[weighting].forEach((key,i)=>{
+      const svg=centralitySvgs[i],meta=data.measures[key],rank=rankMaps[key].get(selectedStation);
+      const group=svg.querySelector('.selection-overlay'),point=centrePositions.get(selectedStation);
+      group.replaceChildren();
+      const r=1.2+Math.sqrt(selected.measures[key]/meta.max)*5;
+      group.append(svgNode('circle',{cx:point[0],cy:point[1],r:r+3,'data-radius':r+3,fill:'none',stroke:'#9b542f','stroke-width':2,'vector-effect':'non-scaling-stroke'}));
+      stationLabel(group,selectedStation,point,400);
+      const [value,unit]=reading(selected,key),line=htmlNode('div','value-rank');
+      line.append(htmlNode('strong','raw-value',value),htmlNode('span','rank-value',`Rank ${rank} / 401`));
+      get(`centrality-value-${i}`).replaceChildren(line,htmlNode('span','raw-unit',unit));
+      svg.setAttribute('aria-label',`${meta.label}. ${selectedStation}: ${value} ${unit}; rank ${rank} of 401.`);
+    });
+    setView(centreView,centralitySvgs);
   }
   function drawCentralities() {
-    const selected = byName.get(selectedStation);
-    families[weighting].forEach((key, i) => {
-      const svg = centralitySvgs[i], meta = data.measures[key];
-      svg.replaceChildren(svgNode('title', {}, `${meta.label}: ${selectedStation}, ${formatValue(selected.measures[key], key)}, rank ${rankMaps[key].get(selectedStation)}`));
-      svg.setAttribute('aria-label', `Geographic ${meta.label.toLowerCase()} map. Selected ${selectedStation}, rank ${rankMaps[key].get(selectedStation)} of 401. Use the station selector to inspect values.`);
-      const geography = svgNode('g', {class: 'network-geography'});
-      const edges = svgNode('g', {stroke: '#a4b7ac', 'stroke-width': .75, 'stroke-opacity': .65});
-      data.edges.forEach(e => {
-        const a = centrePositions.get(e.source), b = centrePositions.get(e.target);
-        edges.append(svgNode('line', {x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: 'network-edge'}));
+    families[weighting].forEach((key,i)=>{
+      const svg=centralitySvgs[i],meta=data.measures[key];
+      svg.replaceChildren(svgNode('title',{},meta.label));
+      const group=svgNode('g',{class:'network-geography'}),edges=svgNode('g',{stroke:'#a4b7ac','stroke-width':.75,'stroke-opacity':.65});
+      data.edges.forEach(edge=>{const a=centrePositions.get(edge.source),b=centrePositions.get(edge.target);edges.append(svgNode('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],class:'network-edge'}));});
+      group.append(edges);
+      [...data.nodes].sort((a,b)=>a.measures[key]-b.measures[key]).forEach(node=>{
+        const point=centrePositions.get(node.id),t=node.measures[key]/meta.max,r=1.2+Math.sqrt(t)*5;
+        group.append(svgNode('circle',{cx:point[0],cy:point[1],r,'data-radius':r,fill:measureColour(t),stroke:'#f4f6f1','stroke-width':.3,
+          'vector-effect':'non-scaling-stroke',class:'network-node','data-station':node.id}));
       });
-      geography.append(edges);
-      const ordered = [...data.nodes].sort((a, b) => a.measures[key] - b.measures[key]);
-      ordered.forEach(n => {
-        const point = centrePositions.get(n.id), t = n.measures[key] / meta.max;
-        const circle = svgNode('circle', {cx: point[0], cy: point[1], r: 1.2 + Math.sqrt(t) * 5,
-          'data-radius': 1.2 + Math.sqrt(t) * 5, fill: measureColour(t), stroke: '#f4f6f1', 'stroke-width': .3,
-          'vector-effect': 'non-scaling-stroke', class: 'network-node', 'data-station': n.id});
-        circle.append(svgNode('title', {}, `${n.id}: ${formatValue(n.measures[key], key)} (${shortUnits[key]}), rank ${rankMaps[key].get(n.id)}`));
-        geography.append(circle);
+      group.append(svgNode('g',{class:'selection-overlay','pointer-events':'none'}));svg.append(group);
+      get(`centrality-label-${i}`).textContent=meta.label;
+      get(`centrality-title-${i}`).textContent=headings[key][0];
+      get(`centrality-description-${i}`).textContent=headings[key][1];
+      const scale=get(`centrality-scale-${i}`),row=htmlNode('div','measure-scale-row');
+      row.append(htmlNode('span','','Lower score'),htmlNode('span','','Higher score'));
+      scale.replaceChildren(row,htmlNode('div','measure-gradient'));
+      const leaders=get(`centrality-leaders-${i}`);leaders.replaceChildren(htmlNode('span','leaders-label','Leading stations'));
+      data.rankings[key].slice(0,3).forEach(station=>{
+        const button=htmlNode('button','station-shortcut',station.id);button.type='button';
+        button.title=`Inspect ${station.id}, rank ${station.rank}`;
+        button.addEventListener('click',()=>selectStation(station.id,true));leaders.append(button);
       });
-      const p = centrePositions.get(selectedStation);
-      const r = 1.2 + Math.sqrt(selected.measures[key] / meta.max) * 5;
-      geography.append(svgNode('circle', {cx: p[0], cy: p[1], r: r + 3, 'data-radius': r + 3,
-        fill: 'none', stroke: '#ab684a', 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none'}));
-      stationLabel(geography, selectedStation, p, 400); svg.append(geography);
-      get(`centrality-label-${i}`).textContent = meta.label;
-      get(`centrality-title-${i}`).textContent = headings[key][0];
-      get(`centrality-description-${i}`).textContent = headings[key][1];
-      const scale = get(`centrality-scale-${i}`), row = htmlNode('div', 'measure-scale-row');
-      row.append(htmlNode('span', '', '0'), htmlNode('span', '', formatValue(meta.max, key)));
-      scale.replaceChildren(row, htmlNode('div', 'measure-gradient'), htmlNode('div', 'measure-scale-unit', shortUnits[key]));
-      const values = get(`centrality-value-${i}`), reading = htmlNode('div', 'value-rank');
-      reading.append(htmlNode('span', 'raw-value', formatValue(selected.measures[key], key)), htmlNode('span', 'rank-value', `Rank ${rankMaps[key].get(selectedStation)} / 401`));
-      values.replaceChildren(htmlNode('span', 'selected-name', selectedStation), reading,
-        htmlNode('span', 'raw-unit', key === 'degree' ? `${selected.connections} direct connections; normalised value` : shortUnits[key]));
     });
-    get('centrality-mode-note').textContent = weighting === 'topology'
-      ? 'Unweighted connections. Each map shows a different definition of structural importance.'
-      : 'Mixed weights: incident passenger flow, inverse-flow path cost and physical distance. These are different definitions, not one common passenger measure.';
-    setView(centreView, centralitySvgs);
+    updateStationReadouts();
   }
+  function setupStationSearch() {
+    const input=get('station-search'),list=get('station-results'),box=get('station-search-box');
+    let matches=[],active=-1;
+    const close=()=>{list.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');active=-1;};
+    const choose=name=>{selectStation(name,true);input.value='';close();};
+    function render() {
+      const query=input.value.trim().toLocaleLowerCase('en');
+      if(!query){close();return;}
+      matches=[...byName.keys()].filter(name=>name.toLocaleLowerCase('en').includes(query))
+        .sort((a,b)=>Number(b.toLowerCase().startsWith(query))-Number(a.toLowerCase().startsWith(query))||a.localeCompare(b)).slice(0,7);
+      list.replaceChildren();active=-1;
+      matches.forEach((name,i)=>{
+        const option=htmlNode('div','station-option',name);option.id=`station-result-${i}`;option.setAttribute('role','option');option.setAttribute('aria-selected','false');
+        option.addEventListener('pointerdown',event=>event.preventDefault());option.addEventListener('click',()=>choose(name));list.append(option);
+      });
+      if(!matches.length)list.append(htmlNode('p','station-no-results','No matching stations.'));
+      list.hidden=false;input.setAttribute('aria-expanded','true');input.removeAttribute('aria-activedescendant');
+    }
+    input.addEventListener('input',render);input.addEventListener('focus',()=>{if(input.value)render();});
+    input.addEventListener('keydown',event=>{
+      if(event.key==='Escape'){close();return;}
+      if(['ArrowDown','ArrowUp'].includes(event.key)){
+        event.preventDefault();if(list.hidden)render();if(!matches.length)return;
+        active=(active+(event.key==='ArrowDown'?1:-1)+matches.length)%matches.length;
+        [...list.querySelectorAll('[role=option]')].forEach((item,i)=>item.setAttribute('aria-selected',String(i===active)));
+        input.setAttribute('aria-activedescendant',`station-result-${active}`);
+      }else if(event.key==='Enter'&&!list.hidden&&matches.length){event.preventDefault();choose(matches[Math.max(0,active)]);}
+    });
+    document.addEventListener('pointerdown',event=>{if(!box.contains(event.target))close();});
+    box.addEventListener('focusout',event=>{if(!box.contains(event.relatedTarget))close();});
+  }
+
   function drawFragmentMap(state) {
     fragmentSvg.replaceChildren(svgNode('title', {}, `After ${state.step} removals: ${state.largest_component_size} stations in the largest connected group, ${state.outside_largest_remaining} in other groups.`));
     fragmentSvg.setAttribute('aria-label', `Map after ${state.step} removals. Largest group: ${state.largest_component_size} stations. Other groups: ${state.outside_largest_remaining}. Removed: ${state.step}.`);
@@ -218,107 +278,144 @@
     if (state.removed_at_step) stationLabel(geography, state.removed_at_step, fragmentPositions.get(state.removed_at_step), 620);
     fragmentSvg.append(geography); setView(fragmentView, [fragmentSvg]);
   }
-  function drawCurve(key, step) {
-    const series = data.removal_states[key].states.map(s => s.largest_component_size), count = series[step];
-    const compact = get('network-chart').clientWidth < 400;
-    const width = compact ? 360 : 500, height = compact ? 260 : 290;
-    const left = 42, right = width - 23, top = 20, bottom = height - 46;
-    const x = v => left + (right - left) * v / 15, y = v => bottom - (bottom - top) * v / 420;
-    const svg = svgNode('svg', {viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': `${key} targeting. ${count} stations in the largest group after ${step} removals.`});
-    svg.append(svgNode('title', {}, 'Largest connected group through the recorded removal sequence'));
-    [0,100,200,300,400].forEach(v => {
-      svg.append(svgNode('line', {x1:left,x2:right,y1:y(v),y2:y(v),class:'network-grid'}));
-      svg.append(svgNode('text',{x:left-9,y:y(v)+5,'text-anchor':'end',class:'network-chart-text'},v));
+
+
+  const strategyColours={degree:'#28675f',betweenness:'#a75b36',closeness:'#52638b'};
+  let strategy='betweenness',currentStep=6,curve=null,sequenceStrategy=null;
+  const strategyNames={degree:'Degree',betweenness:'Betweenness',closeness:'Closeness'};
+  function setRemoval(key,step) {
+    step=clamp(step,0,15);
+    if(key===strategy&&step===currentStep)return;
+    strategy=key;currentStep=step;drawFragmentation();
+  }
+  function buildCurve() {
+    const compact=get('network-chart').clientWidth<400,width=compact?360:500,height=compact?270:310;
+    const left=42,right=width-24,top=24,bottom=height-45;
+    const x=value=>left+(right-left)*value/15,y=value=>bottom-(bottom-top)*value/420;
+    const svg=svgNode('svg',{viewBox:`0 0 ${width} ${height}`,role:'group',tabindex:0,'aria-label':'Compare station removal strategies. Left and right change the step; up and down change the strategy.'});
+    svg.append(svgNode('title',{},'Largest connected group after each station removal'));
+    [0,100,200,300,400].forEach(value=>{
+      svg.append(svgNode('line',{x1:left,x2:right,y1:y(value),y2:y(value),class:'network-grid'}));
+      svg.append(svgNode('text',{x:left-9,y:y(value)+5,'text-anchor':'end',class:'network-chart-text'},value));
     });
-    [0,5,10,15].forEach(v => svg.append(svgNode('text',{x:x(v),y:bottom+22,'text-anchor':'middle',class:'network-chart-text'},v)));
+    [0,5,10,15].forEach(value=>svg.append(svgNode('text',{x:x(value),y:bottom+22,'text-anchor':'middle',class:'network-chart-text'},value)));
     svg.append(svgNode('text',{x:(left+right)/2,y:height-2,'text-anchor':'middle',class:'network-chart-text'},'Stations removed'));
-    svg.append(svgNode('path',{d:series.map((v,i)=>(i?'L':'M')+x(i)+','+y(v)).join(' '),class:'network-line'}));
-    series.forEach((v,i)=>svg.append(svgNode('circle',{cx:x(i),cy:y(v),r:2.5,fill:'#28675f'})));
-    const random = data.random_reference.final_lcc_mean;
-    svg.append(svgNode('circle',{cx:x(15),cy:y(random),r:5,fill:'#ab684a'}));
-    svg.append(svgNode('text',{x:x(15)-9,y:y(random)-10,'text-anchor':'end',class:'network-chart-text'},`${random} random`));
-    svg.append(svgNode('line',{x1:x(step),x2:x(step),y1:top,y2:bottom,stroke:'#6b8c80','stroke-dasharray':'4 5'}));
-    svg.append(svgNode('circle',{cx:x(step),cy:y(count),r:6,fill:'#28675f',stroke:'#fff','stroke-width':2}));
-    get('network-chart').replaceChildren(svg);
+    const lines={},points={};
+    ['degree','closeness','betweenness'].forEach(key=>{
+      const series=data.removal_states[key].states;
+      lines[key]=svgNode('path',{d:series.map((state,i)=>(i?'L':'M')+x(i)+','+y(state.largest_component_size)).join(' '),fill:'none',stroke:strategyColours[key],'stroke-width':2.2,'data-strategy':key,class:'strategy-line'});
+      svg.append(lines[key]);
+      series.forEach((state,i)=>{
+        const dot=svgNode('circle',{cx:x(i),cy:y(state.largest_component_size),r:2.4,fill:strategyColours[key],class:'removal-point',
+          'data-strategy':key,'data-step':i,role:'button',tabindex:-1,'aria-label':`${strategyNames[key]}, step ${i}: ${state.largest_component_size} stations in the largest group`});
+        dot.addEventListener('click',()=>setRemoval(strategy,i));svg.append(dot);
+      });
+      points[key]=svgNode('circle',{r:4.5,fill:strategyColours[key],stroke:'#fff','stroke-width':1.5});
+    });
+    const random=data.random_reference.final_lcc_mean;
+    svg.append(svgNode('circle',{cx:x(15),cy:y(random),r:5,fill:'#fff',stroke:'#5b655d','stroke-width':2}));
+    svg.append(svgNode('text',{x:x(15)-9,y:y(random)-12,'text-anchor':'end',class:'network-chart-text'},'Random: 354.1'));
+    const guide=svgNode('line',{y1:top,y2:bottom,stroke:'#718079','stroke-dasharray':'3 5'});svg.append(guide,...Object.values(points));
+    const toLocal=event=>new DOMPoint(event.clientX,event.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    function hit(event) {
+      const p=toLocal(event);
+      if(p.x<left-7||p.x>right+7||p.y<top-7||p.y>bottom+7)return null;
+      return {key:strategy,step:clamp(Math.round((p.x-left)/(right-left)*15),0,15)};
+    }
+    let dragging=null;
+    svg.addEventListener('pointermove',event=>{
+      if(dragging){const p=toLocal(event);setRemoval(dragging.key,Math.round((p.x-left)/(right-left)*15));return;}
+      if(event.pointerType==='touch')return;
+      const found=hit(event);if(found)setRemoval(found.key,found.step);
+    });
+    svg.addEventListener('pointerdown',event=>{
+      if(event.button!==0||event.isPrimary===false)return;
+      const target=event.target.closest('.removal-point');
+      const found=target?{key:strategy,step:Number(target.dataset.step)}:hit(event);if(!found)return;
+      setRemoval(found.key,found.step);dragging={id:event.pointerId,key:found.key};svg.setPointerCapture(event.pointerId);event.preventDefault();
+    });
+    const end=event=>{if(dragging?.id===event.pointerId){dragging=null;if(svg.hasPointerCapture(event.pointerId))svg.releasePointerCapture(event.pointerId);}};
+    svg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',end);svg.addEventListener('lostpointercapture',()=>{dragging=null;});
+    svg.addEventListener('keydown',event=>{
+      const keys=['degree','betweenness','closeness'];
+      if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key))event.preventDefault();
+      if(event.key==='ArrowLeft')setRemoval(strategy,currentStep-1);
+      if(event.key==='ArrowRight')setRemoval(strategy,currentStep+1);
+      if(event.key==='Home')setRemoval(strategy,0);
+      if(event.key==='End')setRemoval(strategy,15);
+      if(['ArrowUp','ArrowDown'].includes(event.key))setRemoval(keys[(keys.indexOf(strategy)+(event.key==='ArrowUp'?2:1))%3],currentStep);
+    });
+    get('network-chart').replaceChildren(svg);curve={svg,x,y,lines,points,guide};updateCurve();
+  }
+  function updateCurve() {
+    if(!curve)return;
+    curve.guide.setAttribute('x1',curve.x(currentStep));curve.guide.setAttribute('x2',curve.x(currentStep));
+    Object.keys(strategyColours).forEach(key=>{
+      const count=data.removal_states[key].states[currentStep].largest_component_size;
+      curve.lines[key].setAttribute('stroke-width',key===strategy?3.5:2);
+      curve.lines[key].setAttribute('opacity',key===strategy?1:.6);
+      curve.points[key].setAttribute('cx',curve.x(currentStep));curve.points[key].setAttribute('cy',curve.y(count));curve.points[key].setAttribute('r',key===strategy?6:4);
+      get(`strategy-count-${key}`).textContent=count;
+    });
+  }
+  function updateSequence() {
+    const list=get('network-sequence');
+    if(sequenceStrategy!==strategy){
+      list.replaceChildren();data.removal_states[strategy].sequence.forEach((name,i)=>{
+        const li=htmlNode('li'),button=htmlNode('button','',name);button.type='button';button.dataset.step=i+1;
+        button.addEventListener('click',()=>setRemoval(strategy,i+1));li.append(button);list.append(li);
+      });sequenceStrategy=strategy;
+    }
+    list.querySelectorAll('button').forEach(button=>{
+      const step=Number(button.dataset.step);button.setAttribute('aria-pressed',String(step===currentStep));button.classList.toggle('already-removed',step<currentStep);
+    });
   }
   function drawFragmentation() {
-    const key = get('network-strategy').value, step = Number(get('network-step').value);
-    const states = data.removal_states[key].states, state = states[step];
-    drawFragmentMap(state); drawCurve(key, step);
-    get('network-step-label').textContent = `${step} of 15`;
-    get('network-step').setAttribute('aria-valuetext', `${step} removals, ${state.largest_component_size} stations in the largest connected group`);
-    get('network-count').textContent = state.largest_component_size;
-    get('network-other-count').textContent = state.outside_largest_remaining;
-    get('network-removed-count').textContent = step;
-    get('network-annotation').textContent = step === 0 ? 'The supplied graph starts as one connected group of 401 stations.'
-      : states[step-1].largest_component_size === state.largest_component_size
-        ? `Removing ${state.removed_at_step} leaves the largest group at ${state.largest_component_size} stations. Other parts of the graph can still change.`
-        : `Removing ${state.removed_at_step} at this step reduces the largest group from ${states[step-1].largest_component_size} to ${state.largest_component_size} stations.`;
-    get('network-endpoint').textContent = `After all 15 removals: ${states[15].largest_component_size} stations. Random removal averaged ${data.random_reference.final_lcc_mean} across ${data.random_reference.runs} runs.`;
-    get('previous-network-step').disabled = step === 0; get('next-network-step').disabled = step === 15;
+    const states=data.removal_states[strategy].states,state=states[currentStep];
+    drawFragmentMap(state);updateCurve();updateSequence();
+    document.querySelectorAll('[data-network-strategy]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.networkStrategy===strategy)));
+    get('network-step').value=currentStep;
+    get('network-step-label').textContent=`${currentStep} of 15`;
+    get('network-step').setAttribute('aria-valuetext',`${currentStep} removals; ${state.removed_at_step||'original network'}; ${state.largest_component_size} stations in the largest group`);
+    get('network-count').textContent=state.largest_component_size;
+    get('network-other-count').textContent=state.outside_largest_remaining;
+    get('network-removed-count').textContent=currentStep;
+    get('network-current-station').textContent=currentStep?`Step ${currentStep}: ${state.removed_at_step}`:'Before any removals';
+    const before=currentStep?states[currentStep-1].largest_component_size:401;
+    get('network-annotation').textContent=currentStep===0?'All 401 stations are connected.'
+      :before===state.largest_component_size?`The largest group stays at ${before} stations. This removal affects one of the smaller groups.`
+      :`The largest connected group falls from ${before} to ${state.largest_component_size} stations.`;
   }
   function buildSupportingReadouts() {
-    const corr = get('rank-correlations');
-    [['Degree','Passenger flows'],['Betweenness','Inverse-flow costs'],['Closeness','Segment length']].forEach(([title,note],i)=>{
-      const el = htmlNode('div');
-      el.append(htmlNode('b','',data.rank_correlations.matrix[i][i+3].toFixed(2)),htmlNode('span','',title),htmlNode('small','',note));
-      corr.append(el);
-    });
-    const table = htmlNode('table','retail-table');
-    table.append(htmlNode('caption','','Stations in the largest connected group, by removal step'));
-    const head = htmlNode('thead'), hr = htmlNode('tr');
-    ['Removed','Degree','Betweenness','Closeness'].forEach(label=>{const th=htmlNode('th','',label);th.scope='col';hr.append(th);});
-    head.append(hr);table.append(head);const body=htmlNode('tbody');
-    for(let step=0;step<16;step++){
-      const tr=htmlNode('tr'),th=htmlNode('th','',step);th.scope='row';tr.append(th);
-      ['degree','betweenness','closeness'].forEach(key=>tr.append(htmlNode('td','',data.removal_states[key].states[step].largest_component_size)));
-      body.append(tr);
-    }
-    table.append(body);get('network-data-table').append(table);
+    const table=htmlNode('table','retail-table');table.append(htmlNode('caption','','Largest connected group after each removal'));
+    const head=htmlNode('thead'),row=htmlNode('tr');['Step','Degree','Betweenness','Closeness'].forEach(name=>{const th=htmlNode('th','',name);th.scope='col';row.append(th);});head.append(row);table.append(head);
+    const body=htmlNode('tbody');
+    for(let i=0;i<=15;i++){const tr=htmlNode('tr'),th=htmlNode('th','',i);th.scope='row';tr.append(th);['degree','betweenness','closeness'].forEach(key=>tr.append(htmlNode('td','',data.removal_states[key].states[i].largest_component_size)));body.append(tr);}
+    table.append(body);get('network-data-table').replaceChildren(table);
   }
   async function start() {
     try {
-      const response = await fetch('assets/data/urban-network-measures.json');
-      if(!response.ok)throw new Error('Network measures could not load.');
-      data=await response.json();
-      byName=new Map(data.nodes.map(n=>[n.id,n]));
-      rankMaps=Object.fromEntries(data.measure_order.map(key=>[key,new Map(data.rankings[key].map(n=>[n.id,n.rank]))]));
+      const response=await fetch('assets/data/urban-network-measures.json');if(!response.ok)throw Error('Network data unavailable');data=await response.json();
+      byName=new Map(data.nodes.map(node=>[node.id,node]));rankMaps=Object.fromEntries(data.measure_order.map(key=>[key,new Map(data.rankings[key].map(node=>[node.id,node.rank]))]));
       centrePositions=positions(400,360,24);fragmentPositions=positions(620,430,25);
-      const select=get('centrality-station');select.replaceChildren();
-      [...data.nodes].sort((a,b)=>a.id.localeCompare(b.id,'en')).forEach(n=>{const o=htmlNode('option','',n.id);o.value=n.id;select.append(o);});
-      select.value=selectedStation;select.addEventListener('change',event=>selectStation(event.target.value));
       document.querySelectorAll('[data-weighting]').forEach(button=>button.addEventListener('click',()=>{
-        weighting=button.dataset.weighting;
-        document.querySelectorAll('[data-weighting]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
-        drawCentralities();
+        weighting=button.dataset.weighting;document.querySelectorAll('[data-weighting]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));drawCentralities();
       }));
-      document.querySelectorAll('[data-centrality-zoom]').forEach(b=>b.addEventListener('click',()=>zoom(centreView,centralitySvgs,b.dataset.centralityZoom)));
-      document.querySelectorAll('[data-fragment-zoom]').forEach(b=>b.addEventListener('click',()=>zoom(fragmentView,[fragmentSvg],b.dataset.fragmentZoom)));
-      get('focus-centrality-station').addEventListener('click',()=>{
-        const p=centrePositions.get(selectedStation);centreView.z=3;
-        centreView.x=200-p[0]*3;centreView.y=180-p[1]*3;setView(centreView,centralitySvgs);
-      });
+      document.querySelectorAll('[data-centrality-zoom]').forEach(button=>button.addEventListener('click',()=>zoom(centreView,centralitySvgs,button.dataset.centralityZoom)));
+      document.querySelectorAll('[data-fragment-zoom]').forEach(button=>button.addEventListener('click',()=>zoom(fragmentView,[fragmentSvg],button.dataset.fragmentZoom)));
+      get('focus-centrality-station').addEventListener('click',focusStation);
       centralitySvgs.forEach(svg=>attachPan(svg,centreView,centralitySvgs,true));attachPan(fragmentSvg,fragmentView,[fragmentSvg],false);
-      const scrub=event=>{
-        if(event.pointerType==='touch'&&event.type!=='click')return;
-        const svg=get('network-chart').querySelector('svg'),matrix=svg?.getScreenCTM();if(!matrix)return;
-        const p=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse()),w=svg.viewBox.baseVal.width;
-        if(p.x<42||p.x>w-23)return;
-        const step=clamp(Math.round((p.x-42)/(w-65)*15),0,15);
-        if(Number(get('network-step').value)!==step){get('network-step').value=step;drawFragmentation();}
-      };
-      get('network-chart').addEventListener('pointermove',scrub);
-      get('network-chart').addEventListener('click',scrub);
-      get('network-strategy').addEventListener('change',drawFragmentation);
-      get('network-step').addEventListener('input',drawFragmentation);
-      [['previous-network-step',-1],['next-network-step',1]].forEach(([id,change])=>get(id).addEventListener('click',()=>{
-        get('network-step').value=clamp(Number(get('network-step').value)+change,0,15);drawFragmentation();
+      document.querySelectorAll('[data-mobile-measure]').forEach(button=>button.addEventListener('click',()=>{
+        document.querySelectorAll('[data-mobile-measure]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+        document.querySelectorAll('.centrality-panel').forEach((panel,i)=>panel.classList.toggle('is-current',i===Number(button.dataset.mobileMeasure)));
       }));
-      window.addEventListener('resize',()=>drawCurve(get('network-strategy').value,Number(get('network-step').value)));
-      drawCentralities();drawFragmentation();buildSupportingReadouts();
+      document.querySelectorAll('[data-network-strategy]').forEach(button=>button.addEventListener('click',()=>setRemoval(button.dataset.networkStrategy,currentStep)));
+      get('network-step').addEventListener('input',event=>setRemoval(strategy,Number(event.target.value)));
+      setupStationSearch();drawCentralities();buildCurve();drawFragmentation();buildSupportingReadouts();
+      let width=get('network-chart').clientWidth;
+      new ResizeObserver(()=>{const next=get('network-chart').clientWidth;if(Math.abs(next-width)>1){width=next;buildCurve();}}).observe(get('network-chart'));
     } catch(error) {
-      const note=htmlNode('p','error-note','The network figures could not load. Please refresh to try again.');
-      get('centrality-maps').prepend(note);console.error(error);
+      get('centrality-maps').prepend(htmlNode('p','error-note','The network figures could not load. Please refresh to try again.'));console.error(error);
     }
   }
   start();
